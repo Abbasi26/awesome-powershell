@@ -15,3 +15,18 @@ Please ensure your pull request adheres to the following guidelines:
 - The pull request should have a useful title and include a link to the package and why it should be included.
 
 Thank you for your suggestions!
+
+## Offline duplicate check
+
+The pull-request check compares the README against the contribution's base. It
+flags increases in repeated primary HTTP(S) links in list bullets and accepts
+unchanged legacy duplicates. It does not fetch URLs or guarantee reachability,
+and ignores secondary links, reference links and fenced examples. To run it
+locally after fetching your base branch:
+
+```sh
+baseline="$(mktemp)"
+trap 'rm -f "$baseline"' EXIT
+git show origin/master:README.md > "$baseline"
+python3 scripts/list_lint.py "$baseline" README.md
+```
