@@ -25,3 +25,13 @@ class ListLintTests(unittest.TestCase):
                 "- [ToC](#anchor)\n> - [Quote](https://example.test/a)\n"
                 "- **[main](<https://example.test/(a)>)** [secondary](https://other.test)")
         self.assertEqual(list(entries(text)), [("https", "example.test", "/(a)", "", "")])
+
+    def test_literal_balanced_and_escaped_parentheses_compare_to_angle_url(self):
+        before = entries("- [a](<https://example.test/a(b(c))>)")
+        for spelling in ("https://example.test/a(b(c))", r"https://example.test/a\(b\(c\)\)"):
+            with self.subTest(spelling=spelling):
+                after = before + entries(f'- [copy]({spelling} "title")')
+                self.assertEqual([(a, b) for _, a, b in added_duplicates(before, after)], [(1, 2)])
+        self.assertEqual(entries("- [bad](https://example.test/a(b)"), {})
+        self.assertEqual(entries("- [bad](https://example.test/a unfinished)"), {})
+        self.assertEqual(entries("- [bad](<https://example.test/a> unfinished)"), {})
