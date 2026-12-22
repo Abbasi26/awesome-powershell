@@ -11,8 +11,41 @@ import re
 import sys
 from urllib.parse import urlsplit
 
-ENTRY = re.compile(r"^\s*[-+*]\s+(?:\*\*)?\[[^\]\n]+\]\((?P<url><https?://[^>\n]+>|https?://[^\s)]+)", re.I)
+ENTRY = re.compile(r"^\s*[-+*]\s+(?:\*\*)?\[[^\]\n]+\]\((?=<?https?://)", re.I)
+ANGLE_DESTINATION = re.compile(r"<([^<>\n]+)>(?=[ \t]|\))")
 FENCE = re.compile(r"^\s{0,3}(\x60{3,}|~{3,})")
+
+
+def destination_tail(tail):
+    """Recognize a closing delimiter with an optional inline Markdown title."""
+    return re.match(r"""^(?:[ \t]+(?:"[^"]*"|'[^']*'|\([^()]*\)))?[ \t]*\)""", tail)
+
+
+def destination(text):
+    """Read an HTTP destination without cutting it at an inner parenthesis."""
+    if text.startswith("<"):
+        match = ANGLE_DESTINATION.match(text)
+        return match[1] if match and destination_tail(text[match.end():]) else None
+    depth = 0
+    position = 0
+    decoded = []
+    while position < len(text):
+        char = text[position]
+        if char == "\\" and text[position + 1:position + 2] in {"(", ")"}:
+            decoded.append(text[position + 1])
+            position += 2
+            continue
+        if char == "(":
+            depth += 1
+        elif char == ")":
+            if depth == 0:
+                return "".join(decoded)
+            depth -= 1
+        elif char.isspace():
+            return "".join(decoded) if depth == 0 and destination_tail(text[position:]) else None
+        decoded.append(char)
+        position += 1
+    return None
 
 
 def entries(text):
@@ -33,10 +66,8 @@ def entries(text):
         match = ENTRY.match(line)
         if not match:
             continue
-        raw = match["url"].strip("<>")
-        # Skip ambiguous syntax (such as an unescaped balanced URL parenthesis).
-        # Curators can use angle brackets around these URLs.
-        if "(" in raw and not match["url"].startswith("<"):
+        raw = destination(line[match.end():])
+        if raw is None:
             continue
         try:
             url = urlsplit(raw)
